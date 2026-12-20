@@ -103,6 +103,12 @@ h3 { font-size: 30px; letter-spacing: -.04em; margin: 4px 0 8px }
   text-transform: none;
 }
 .game dialog p { margin: 6px 0 24px }
+.game dialog .actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .game dialog button {
   cursor: pointer;
   border: 0;

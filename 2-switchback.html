@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>02 / Switchback</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "02 / Switchback",
+  spawn: [-12, 0, 0],
+  startYaw: Math.PI/2,
+  platforms: [
+    // Kick back, then jump back across the gap onto the first wall.
+    box(-5.5, 0, 0, 18, 5),
+    wall(5.25, 0, 4.4, 3.5, 5, 5.4),
+    {...box(-3.5, 0, 3.25, 5, 5, .35), overhead:true},
+    box(13.25, 0, 4.4, 12.5, 5),
+    box(16.75, -10.25, 4.4, 4.5, 15.5),
+
+    // Enter from the front. Kick right wall, left wall, then land on the right.
+    wall(13.9, -16, 10, 1.2, 4, 6.6),
+    wall(21, -16, 9.65, 4, 4, 6.25),
+
+    // Two rising steps take the route back across the course.
+    box(21, -26, 10.65, 4, 10),
+    box(11, -29, 11.65, 10, 4),
+    box(.75, -36, 12.65, 4.5, 20),
+
+    // Three alternating kicks through the opening on the left.
+    wall(3.6, -44, 22.5, 1.2, 4, 10.85),
+    wall(-2.1, -44, 19.9, 1.2, 4, 8.25),
+    box(-2.1, -44, 25, 1.2, 4, 1),
+    box(-2.1, -46.3, 25, 1.2, .6, 5.1),
+    box(-2.1, -41.7, 25, 1.2, .6, 5.1),
+    box(-10, -44, 18.5, 12, 5)
+  ],
+  goal: [-14, 18.5, -44]
+})
+</script>

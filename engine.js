@@ -1,7 +1,8 @@
 function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
+function wall(...args) { return {...box(...args),kick:true} }
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
-function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}) {
+function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics, nextLevel}) {
   const {speed,gravity,jump,acceleration,braking,airAcceleration,airDrag} = {
     speed:9.5, gravity:30, jump:11,
     acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
@@ -17,7 +18,7 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
   const complete=document.createElement('dialog')
   complete.setAttribute('aria-labelledby','result')
   complete.innerHTML=`<h2 id="result">Completed!</h2><p></p>
-    <button>Back to Levels</button> <button>Replay</button>`
+    <div class="actions"><button>Back to Levels</button><button>Replay</button></div>`
   complete.querySelector('p').textContent=title
   const [quit,replay]=complete.querySelectorAll('button')
   quit.onclick=()=>location.href='index.html'
@@ -26,7 +27,7 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
     const next=document.createElement('button')
     next.textContent='Next Level'
     next.onclick=()=>location.href=nextLevel
-    complete.append(next)
+    complete.querySelector('.actions').append(next)
   }
   complete.oncancel=e=>e.preventDefault()
   document.body.append(complete)
@@ -53,9 +54,16 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
   function block(parent,color,x,y,z,w,h,d){
     return mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z)
   }
-  const solids=platforms.map(({x,y,z,w,d,h,r})=>{
+  const solids=platforms.map(({x,y,z,w,d,h,r,kick})=>{
     const geometry=r?new T.CylinderGeometry(r,r,h,40):new T.BoxGeometry(w,h,d)
-    return mesh(scene,geometry,0xa7aaaf,x,y-h/2,z)
+    if(kick){
+      // Mark both kick faces with orange bands.
+      for(const side of [-1,1]){
+        for(let i=.35;i<h;i+=1.25)
+          block(scene,orange,x+side*w/2,y-i,z,.025,.12,d)
+      }
+    }
+    return mesh(scene,geometry,kick?0x42536b:0xa7aaaf,x,y-h/2,z)
   })
   if(ladder){
     const {x,z,bottom,top}=ladder
@@ -75,13 +83,17 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
   const p=hero.position, keys=new Set()
   let yaw,pitch,vx,vy,vz,grace,buffer,won,climbing,reattachDelay
   const floor=Math.min(...platforms.map(b=>b.y))-6
-  let pull
+  let pull,contact,lastKick,kickTime
   function reset(){
     complete.close()
     hint.hidden=false
+    contact=lastKick=null
+    kickTime=0
     pull=null
     p.set(...spawn)
-    hero.rotation.y=yaw=vx=vy=vz=buffer=0
+    yaw=startYaw
+    hero.rotation.y=-yaw
+    vx=vy=vz=buffer=0
     pitch=.51
     grace=.1
     won=climbing=false
@@ -116,6 +128,8 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
     const wall=platforms.find(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))
     if(wall){
       p[axis]-=amount
+      if(wall.kick && axis==='x' && Math.abs(p.z-wall.z)<=wall.d/2)
+        contact=wall
       // Catch a near miss on descent without interrupting a rising jump.
       if(!pull && vy<0 && wall.y-p.y<=.75){
         // Aim just inside the nearest edge, even on wide platforms.
@@ -141,7 +155,7 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
       p.z=pull.z+pull.dz*slide
       animate(dt,0,false,true,1)
       buffer=0
-      if(t===1){pull=null; grace=.1}
+      if(t===1){contact=lastKick=null; pull=null; grace=.1}
       return
     }
     const f=keys.has('KeyW')-keys.has('KeyS'), s=keys.has('KeyD')-keys.has('KeyA')
@@ -176,15 +190,32 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
     const scale=speed/Math.max(1,Math.hypot(f,s))
     const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
     const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
-    if(grace>0 && buffer>0){vy=jump; grace=buffer=0}
+    kickTime=Math.max(0,kickTime-dt)
+    if(contact && (p.y>=contact.y || p.y+1.8<=contact.y-contact.h ||
+       Math.abs(p.z-contact.z)>contact.d/2 || !overlaps(contact,.33)))contact=null
+    if(grace>0 && buffer>0){
+      vy=jump
+      grace=buffer=0
+    }else if(contact && buffer>0 && grace<=0){
+      const side=Math.sign(p.x-contact.x)
+      if(side!==lastKick){
+        vx=side*10.8
+        vy=11.6
+        vz=buffer=0
+        hero.rotation.y=-side*Math.PI/2
+        lastKick=side
+        kickTime=.16
+        contact=null
+      }
+    }
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
-    const rate=grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
+    const rate=kickTime>0 ? 5 : grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
     const ax=dx-vx, az=dz-vz
     const blend=Math.min(1,rate*dt/(Math.hypot(ax,az)||1))
     vx+=ax*blend
     vz+=az*blend
-    if(f||s){
+    if(!kickTime && (f||s)){
       const turn=Math.atan2(-dx,-dz)-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
@@ -195,10 +226,11 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
     buffer-=dt
     const old=p.y
     vy-=gravity*dt
+    if(contact && grace<=0)vy=Math.max(vy,-2.65)
     p.y+=vy*dt
     for(const b of platforms){
       if(!overlaps(b))continue
-      if(old>=b.y && p.y<=b.y){p.y=b.y; vy=0; grace=.1}
+      if(old>=b.y && p.y<=b.y){p.y=b.y; vy=0; grace=.1; contact=lastKick=null}
       if(old+1.8<=b.y-b.h && p.y+1.8>b.y-b.h){p.y=b.y-b.h-1.8; vy=0}
     }
     if(p.y<floor)reset()
@@ -209,9 +241,14 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
       if(document.pointerLockElement)document.exitPointerLock()
       complete.showModal()
     }
-    animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false)
+    const sliding=contact && vy<0 && grace<=0
+    if(sliding)hero.rotation.y=Math.sign(p.x-contact.x)*Math.PI/2
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false,0,sliding)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
+  const overhead=solids.filter((mesh,i)=>platforms[i].overhead)
+  for(const mesh of overhead)mesh.material.transparent=true
+  const hasWalls=platforms.some(b=>b.kick)
   function draw(){
     const below=Math.max(...platforms.filter(b=>b.y<=p.y && overlaps(b,.01)).map(b=>b.y))
     shadow.visible=Number.isFinite(below)
@@ -219,11 +256,17 @@ function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}
     target.copy(p).y+=1
     offset.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     ray.set(target,offset)
-    const hit=ray.intersectObjects(solids,false)[0]
+    // Let the camera see through the return ledge on the approach.
+    for(const mesh of overhead){
+      const belowTop=mesh.position.y+mesh.geometry.parameters.height/2-p.y
+      mesh.material.opacity=T.MathUtils.clamp(1-belowTop,.15,1)
+    }
+    const hit=ray.intersectObjects(solids,false).find(hit=>hit.object.material.opacity===1)
     camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
-    const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump　·　R reset'
+    const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump'+
+      (hasWalls?'　·　Jump again on striped walls to kick off':'')+'　·　R reset'
     if(hint.textContent!==message)hint.textContent=message
     renderer.render(scene,camera)
   }

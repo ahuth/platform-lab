@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+  <defs>
+    <pattern id="bands" width="32" height="24" patternUnits="userSpaceOnUse">
+      <rect width="32" height="24" fill="#42536b"/>
+      <path d="M0 9H32" stroke="#ff5919" stroke-width="4"/>
+    </pattern>
+  </defs>
+  <rect width="320" height="200" fill="#c9def1"/>
+  <path fill="#a7aaaf" d="M0 108H98V200H0zM114 169H320V200H114z"/>
+  <path fill="url(#bands)" d="M120 95H145V169H120zM219 30H246V169H219z"/>
+  <path fill="#42536b" d="M120 0H145V45H120z"/>
+  <path d="M163 156Q197 104 215 126Q172 77 149 102Q190 47 215 76Q140 26 90 93" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="5 4"/>
+  <path stroke="#273346" stroke-width="3" d="M74 108V52"/>
+  <path fill="#ff5919" d="M75 53H106V71H75z"/>
+</svg>
