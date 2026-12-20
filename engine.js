@@ -104,6 +104,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   const floor=Math.min(...platforms.map(b=>b.y))-6
   const ignoredKeys=new Set()
   const pressed=code=>keys.has(code) && !ignoredKeys.has(code)
+  let steeringAfterKick=false
   let runDirection,transferTime=0,impactTime=0
   let pull,contact,lastKick,kickTime,landingTurn
   function reset(){
@@ -129,6 +130,11 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     if(e.repeat)return
     if(e.code==='KeyR') reset()
     if(won)return
+    // Fresh input overrides kick momentum without reattaching to the wall.
+    if((kickTime || transferTime) && !contact && /^Key[WASD]$/.test(e.code)){
+      steeringAfterKick=true
+      runDirection=transferTime=0
+    }
     keys.add(e.code)
     if(e.code==='Space'){ e.preventDefault(); buffer=.13 }
   }
@@ -250,6 +256,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       if(pressed('KeyS') || s*(runDirection.x*n.z-runDirection.z*n.x)>.5){
         vx+=n.x*3
         vz+=n.z*3
+        steeringAfterKick=false
         kickTime=.16
         contact=null
         runDirection=transferTime=0
@@ -285,6 +292,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
         lastKick=n
         landingTurn=false
         transferTime=along ? .65 : 0
+        steeringAfterKick=false
         kickTime=along ? .48 : .16
         contact=null
       }
@@ -296,7 +304,8 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     const grounded=vy===0 && grace>0
     // Carry the kick through the arc while the original key stays held.
     const coasting=ignoredKeys.size && !f && !s
-    const rate=kickTime>0 || coasting ? 5 :
+    const carryingKick=kickTime>0 && !steeringAfterKick && !grounded
+    const rate=carryingKick || coasting ? 5 :
       grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
     const ax=dx-vx, az=dz-vz
     const blend=Math.min(1,rate*dt/(Math.hypot(ax,az)||1))
@@ -305,7 +314,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     // Ground input brakes immediately. Finish the kick facing outward until
     // the fox actually starts moving back toward the wall.
     if(landingTurn && (vx*dx+vz*dz>=0 || !grounded))landingTurn=false
-    if(!landingTurn && !kickTime && (f||s)){
+    if(!landingTurn && !carryingKick && (f||s)){
       const turn=Math.atan2(-dx,-dz)-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
