@@ -93,7 +93,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   const [gx,gy,gz]=goal
   block(scene,dark,gx,gy+1.5,gz,.07,3,.07)
   block(scene,orange,gx+.6,gy+2.65,gz,1.2,.68,.06)
-  const {root:hero,animate}=createFox()
+  const {root:hero,animate,clearDust}=createFox(scene)
   scene.add(hero)
   const shadow=mesh(scene,new T.CircleGeometry(.43,32),dark,0,0,0)
   shadow.rotation.x=-Math.PI/2
@@ -110,6 +110,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   function reset(){
     runDirection=transferTime=impactTime=0
     ignoredKeys.clear()
+    clearDust()
     complete.close()
     hint.hidden=false
     contact=lastKick=null
@@ -373,9 +374,17 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       complete.showModal()
     }
     const sliding=!running && contact && vy<0 && grace<=0
-    if(sliding)hero.rotation.y=Math.atan2(normal(contact).x,normal(contact).z)
-    const lean=running ? -Math.sign(tangent) : 0
-    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !running,false,0,sliding,lean)
+    let wallSide=0, distance=0
+    if(contact && (running || sliding)){
+      const n=normal(contact)
+      const x=p.x-contact.x, z=p.z-contact.z
+      distance=contact.r ? Math.hypot(x,z)-contact.r :
+        Math.max(Math.abs(x)-contact.w/2,Math.abs(z)-contact.d/2)
+      // Face along the wall so the rig can plant the near paw on either side.
+      wallSide=running ? Math.sign(tangent) : 1
+      if(sliding)hero.rotation.y=Math.atan2(n.z,-n.x)
+    }
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !running,false,0,sliding,wallSide,distance)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
   const hasWalls=platforms.some(b=>b.kick)

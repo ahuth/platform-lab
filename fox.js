@@ -1,5 +1,5 @@
 // Local origin at the paws, facing -Z. All dimensions are in level units.
-function createFox() {
+function createFox(scene) {
   const T = THREE
   const ginger = 0xea591c, honey = 0xff8734, cream = 0xffefd1
   const cocoa = 0x40232a, ink = 0x201923, teal = 0x008e93
@@ -77,26 +77,93 @@ function createFox() {
   rings(tail,ginger,[[0,.07,.07],[.25,.155,.15],[.52,.218,.21,.04],[.69,.204,.2,.09]])
   rings(tail,cream,[[.689,.205,.201,.09],[.84,.157,.15,.15],[.99,.077,.079,.23],[1.08,0,0,.29]])
 
+  // Dust stays at the contact point as the fox moves away.
+  const puffGeometry=new T.IcosahedronGeometry(1,1)
+  const dust=Array.from({length:24},()=>{
+    const puff=new T.Mesh(puffGeometry,new T.MeshBasicMaterial({
+      color:0xfff1d7,transparent:true,depthWrite:false
+    }))
+    puff.visible=false
+    scene.add(puff)
+    return {puff,velocity:new T.Vector3(),age:0}
+  })
+  let nextPuff=0,dustDelay=0
+  function clearDust(){
+    for(const {puff} of dust)puff.visible=false
+    dustDelay=0
+  }
+  function updateDust(dt,side,distance,sliding){
+    for(const particle of dust){
+      const {puff,velocity}=particle
+      if(!puff.visible)continue
+      particle.age+=dt
+      const t=particle.age/.32
+      if(t>=1){puff.visible=false;continue}
+      puff.position.addScaledVector(velocity,dt)
+      puff.scale.setScalar(particle.radius*(.4+t))
+      puff.material.opacity=.55*(1-t)*(1-t)
+    }
+    dustDelay-=dt
+    if(!side || dustDelay>0)return
+    dustDelay=sliding ? .055 : .037
+    for(let i=0;i<3;i++){
+      const particle=dust[nextPuff++%dust.length]
+      const {puff,velocity}=particle
+      particle.age=0
+      particle.radius=.09+Math.random()*.12
+      puff.position.set(side*(distance-.035),.19+Math.random()*.17,Math.random()*.26)
+        .applyQuaternion(root.quaternion).add(root.position)
+      velocity.set(-side*(.3+Math.random()),.25+Math.random(),Math.random()-.3)
+        .applyQuaternion(root.quaternion)
+      puff.scale.setScalar(.05)
+      puff.material.opacity=.5
+      puff.visible=true
+    }
+  }
+
+  // Aim a limb's local down axis at a paw target in the fox's frame.
+  const down=new T.Vector3(0,-1,0),reach=new T.Vector3(),inverse=new T.Quaternion()
+  function plant(limb,x,y,z,length){
+    reach.set(x,y,z).sub(body.position).applyQuaternion(inverse).sub(limb.position)
+    limb.scale.y=reach.length()/length
+    limb.quaternion.setFromUnitVectors(down,reach.normalize())
+  }
   let time=0, stride=0
-  function animate(dt,run,airborne,climbing,climbDirection=0,sliding=false,lean=0){
+  function animate(dt,run,airborne,climbing,climbDirection=0,sliding=false,side=0,distance=0){
     time+=dt
     stride+=dt*(climbing?10*climbDirection:run*13)
     const swing=Math.sin(stride)*(climbing?1:run)
-    body.position.y=.46+(airborne ? .035 : .046*Math.abs(swing))
-    body.rotation.z=lean*.32
-    body.rotation.x=climbing?0:-.14*run
-    head.rotation.x=.09*run+.038*Math.sin(time*2.8)
-    head.rotation.z=.034*Math.sin(time*2)
+    body.position.set(0,.46+(airborne ? .035 : .046*Math.abs(swing)),0)
+    body.rotation.set(climbing?0:-.14*run,0,0)
+    head.rotation.set(.09*run+.038*Math.sin(time*2.8),0,.034*Math.sin(time*2))
     tail.rotation.order='YXZ'
     tail.rotation.y=.48+.23*Math.sin(time*3)+.17*swing
     tail.rotation.x=1.24+.19*run+.09*Math.cos(time*3)
+    if(side){
+      body.position.set(side*(distance-.41),.48+.025*Math.sin(stride*2),0)
+      body.rotation.set(sliding ? .08:-.17,sliding ? -side*.45 : 0,side*(sliding ? .24:.34))
+      head.rotation.set(sliding ? -.15 : .06,side*(sliding?1.88:.13),-side*.17)
+      tail.rotation.y=-side*(.52+.13*Math.sin(time*5))
+      inverse.copy(body.quaternion).invert()
+    }
     for(const {arm,leg,eye,s} of limbs){
       eye.scale.y=time%4.3 > 4.18 ? .1 : 1
-      leg.rotation.x=sliding ? .65+s*.24 : s*(airborne ? .58 : .79*swing)
-      arm.rotation.x=sliding ? 1.8+s*.32 : climbing?2+s*swing*.83:-s*swing*.88
-      arm.rotation.z=s*(airborne && !sliding ? 1.14 : .16)
+      arm.scale.y=leg.scale.y=1
+      leg.rotation.set(s*(airborne ? .58 : .79*swing),0,0)
+      arm.rotation.set(climbing?2+s*swing*.83:-s*swing*.88,0,s*(airborne?1.14:.16))
+      if(!side)continue
+      if(s===side){
+        plant(arm,side*(distance-.07),sliding?1.04:1.18,sliding ? -.26 : -.12,.34)
+      }else{
+        arm.rotation.set(sliding ? .64:-s*swing*.75,0,s*(sliding ? .62:.48))
+      }
+      // Each paw travels back on the wall, then lifts clear on the return.
+      const lift=sliding?0:Math.max(0,-s*Math.cos(stride))
+      const z=sliding?s*.17:s*Math.sin(stride)*.28
+      plant(leg,side*(distance-.09-.11*lift),.19+.05*lift+s*side*.025,z,.4)
     }
+    updateDust(dt,side,distance,sliding)
   }
   animate(0,0,false,false)
-  return {root,animate}
+  return {root,animate,clearDust}
 }
