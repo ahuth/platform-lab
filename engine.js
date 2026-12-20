@@ -1,7 +1,7 @@
 function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
-function practice({title, platforms, spawn, goal, ladder, physics}) {
+function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   const {speed,gravity,jump,momentum,airControl} = {
     speed:6.5, gravity:24, jump:9.5, momentum:.085, airControl:.55, ...physics
   }
