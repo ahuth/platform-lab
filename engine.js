@@ -1,10 +1,16 @@
 function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
 function wall(...args) { return {...box(...args),kick:true} }
+function runWall(side,from,to,y) {
+  return {...wall(side*2.5,(from+to)/2,y+8,1,Math.abs(to-from),11),run:true}
+}
+function ramp(from,to,y,drop) {
+  return {...box(0,(from+to)/2,y-drop/2,7,from-to),slope:drop/(from-to)}
+}
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
 function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics, nextLevel}) {
-  const {speed,gravity,jump,acceleration,braking,airAcceleration,airDrag} = {
-    speed:9.5, gravity:30, jump:11,
+  const {speed,gravity,jump,impactJump,acceleration,braking,airAcceleration,airDrag} = {
+    speed:9.5, gravity:30, jump:11, impactJump:16.8,
     acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
   }
   const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,150)
@@ -39,7 +45,8 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   onresize = resize
   resize()
   scene.background = new T.Color(0xc9def1)
-  scene.fog = new T.Fog(0xc9def1,23,80)
+  const runWalls=platforms.filter(b=>b.run)
+  scene.fog = runWalls.length ? new T.Fog(0xc9def1,65,145) : new T.Fog(0xc9def1,23,80)
   scene.add(new T.HemisphereLight(0xffffff,0xb6bfd4,1.65))
   const sun = new T.DirectionalLight(0xfff6e5,2)
   sun.position.set(6,10,4)
@@ -54,16 +61,27 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   function block(parent,color,x,y,z,w,h,d){
     return mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z)
   }
-  const solids=platforms.map(({x,y,z,w,d,h,r,kick,overhead})=>{
+  const solids=platforms.map(({x,y,z,w,d,h,r,kick,overhead,slope,run})=>{
     const geometry=r?new T.CylinderGeometry(r,r,h,40):new T.BoxGeometry(w,h,d)
-    if(kick){
+    if(slope)geometry.applyMatrix4(new T.Matrix4().makeShear(0,0,0,0,0,slope))
+    if(run){
+      const face=x-Math.sign(x)*w/2
+      for(const height of [1,4])block(scene,0x56e4cf,face,y-height,z,.03,.16,d)
+      for(let i=2;i<d;i+=4){
+        for(const sign of [-1,1]){
+          const stripe=block(scene,0xffffff,face,y-6+sign*.24,z+d/2-i,.04,.14,1)
+          stripe.rotation.x=-sign*.55
+        }
+      }
+    }else if(kick){
       // Mark both kick faces with orange bands.
       for(const side of [-1,1]){
         for(let i=.35;i<h;i+=1.25)
-          block(scene,orange,x+side*w/2,y-i,z,.025,.12,d)
+          if(w>d)block(scene,orange,x,y-i,z+side*d/2,w,.12,.025)
+          else block(scene,orange,x+side*w/2,y-i,z,.025,.12,d)
       }
     }
-    const solid=mesh(scene,geometry,kick?0x42536b:0xa7aaaf,x,y-h/2,z)
+    const solid=mesh(scene,geometry,run?0x196276:kick?0x42536b:0xa7aaaf,x,y-h/2,z)
     if(overhead)solid.userData={overhead,top:y}
     return solid
   })
@@ -87,8 +105,10 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   const floor=Math.min(...platforms.map(b=>b.y))-6
   const ignoredKeys=new Set()
   const pressed=code=>keys.has(code) && !ignoredKeys.has(code)
+  let runDirection,transferTime=0,impactTime=0
   let pull,contact,lastKick,kickTime,landingTurn
   function reset(){
+    runDirection=transferTime=impactTime=0
     ignoredKeys.clear()
     complete.close()
     hint.hidden=false
@@ -124,18 +144,47 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       pitch=T.MathUtils.clamp(pitch+e.movementY*.0026,-.95,1.48)
     }
   }
+  // At a ramp seam the feet follow the center point, so the player radius
+  // cannot catch on the vertical end face of the adjoining platform.
+  const runReach=.42
+  const slopes=platforms.filter(b=>b.slope)
   function overlaps(b,r=.24){
     const x=Math.abs(p.x-b.x), z=Math.abs(p.z-b.z)
+    if(!b.r && z>b.d/2 && slopes.some(ramp=>
+      Math.abs(p.z-ramp.z)<=ramp.d/2 && Math.abs(p.x-ramp.x)<=ramp.w/2 &&
+      Math.abs(b.z-ramp.z)===(b.d+ramp.d)/2))return false
     return b.r?Math.hypot(x,z)<b.r+r:
       Math.hypot(Math.max(0,x-b.w/2),Math.max(0,z-b.d/2))<r
   }
+  function surface(b){
+    return b.slope ? b.y+b.slope*Math.max(-b.d/2,Math.min(b.d/2,p.z-b.z)) : b.y
+  }
+  // Outward normal of the nearest face, including round pillars.
+  function normal(b){
+    const x=p.x-b.x,z=p.z-b.z
+    if(b.r){
+      const length=Math.hypot(x,z)||1
+      return {x:x/length,z:z/length}
+    }
+    return Math.abs(x)-b.w/2>Math.abs(z)-b.d/2 ?
+      {x:Math.sign(x),z:0} : {x:0,z:Math.sign(z)}
+  }
+  function beside(b,reach=runReach){
+    return p.y<surface(b) && p.y+1.8>surface(b)-b.h && overlaps(b,reach) &&
+      (b.r || Math.abs(p.x-b.x)<=b.w/2 || Math.abs(p.z-b.z)<=b.d/2)
+  }
   function move(axis,amount){
     p[axis]+=amount
-    const wall=platforms.find(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))
+    const wall=platforms.find(b=>p.y+(b.slope ? .08 : 0)<surface(b) && p.y+1.8>surface(b)-b.h && overlaps(b))
     if(wall){
       p[axis]-=amount
-      if(wall.kick && axis==='x' && Math.abs(p.z-wall.z)<=wall.d/2)
+      if(beside(wall)){
+        if(runDirection && amount*runDirection[axis]>0 && wall!==contact){
+          impactTime=.4
+          runDirection=transferTime=0
+        }
         contact=wall
+      }
       // Catch a near miss on descent without interrupting a rising jump.
       if(!pull && vy<0 && wall.y-p.y<=.75){
         // Aim just inside the nearest edge, even on wide platforms.
@@ -194,32 +243,56 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       return
     }
     kickTime=Math.max(0,kickTime-dt)
-    if(contact && (p.y>=contact.y || p.y+1.8<=contact.y-contact.h ||
-       Math.abs(p.z-contact.z)>contact.d/2 || !overlaps(contact,.33)))contact=null
+    if(contact && !beside(contact)){contact=null; impactTime=0}
+    transferTime=Math.max(0,transferTime-dt)
+    impactTime=Math.max(0,impactTime-dt)
+    if(runDirection && contact && buffer<=0){
+      const n=normal(contact)
+      if(pressed('KeyS') || s*(runDirection.x*n.z-runDirection.z*n.x)>.5){
+        vx+=n.x*3
+        vz+=n.z*3
+        kickTime=.16
+        contact=null
+        runDirection=transferTime=0
+      }
+    }
+    if(f<=0 || (!contact && !transferTime))runDirection=0
+    const moveYaw=runDirection ? Math.atan2(runDirection.x,-runDirection.z) : yaw
+    // Buffer a slightly early jump for the wall straight ahead at a corner.
+    const approaching=buffer>0 && runDirection && contact && platforms.some(b=>{
+      if(b===contact || !beside(b,.24+15.6*Math.min(.1,buffer)))return false
+      const n=normal(b)
+      return n.x*runDirection.x+n.z*runDirection.z<-.9
+    })
     if(grace>0 && buffer>0){
       vy=jump
       grace=buffer=0
-    }else if(contact && buffer>0 && grace<=0){
-      const side=Math.sign(p.x-contact.x)
-      if(side!==lastKick){
-        // Ignore held input into the wall until keyup or landing, even across kicks.
-        if(f*Math.sin(yaw)*side<-.001)ignoredKeys.add(f>0?'KeyW':'KeyS')
-        if(s*Math.cos(yaw)*side<-.001)ignoredKeys.add(s>0?'KeyD':'KeyA')
+    }else if(contact && !approaching && buffer>0 && grace<=0){
+      const n=normal(contact)
+      if(!lastKick || n.x*lastKick.x+n.z*lastKick.z<.5){
+        const along=runDirection && !impactTime
+        const forward=n.x*Math.sin(moveYaw)-n.z*Math.cos(moveYaw)
+        const right=n.x*Math.cos(moveYaw)+n.z*Math.sin(moveYaw)
+        if(f*forward<-.001 || (impactTime && f>0))ignoredKeys.add(f>0?'KeyW':'KeyS')
+        if(s*right<-.001)ignoredKeys.add(s>0?'KeyD':'KeyA')
         f=pressed('KeyW')-pressed('KeyS')
         s=pressed('KeyD')-pressed('KeyA')
-        vx=side*10.8
-        vy=11.6
-        vz=buffer=0
-        hero.rotation.y=-side*Math.PI/2
-        lastKick=side
+        const push=along ? 7.5 : 10.8
+        vx=n.x*push+(along ? runDirection.x*15.6 : 0)
+        vz=n.z*push+(along ? runDirection.z*15.6 : 0)
+        vy=impactTime ? impactJump : 11.6
+        impactTime=buffer=0
+        hero.rotation.y=Math.atan2(-vx,-vz)
+        lastKick=n
         landingTurn=false
-        kickTime=.16
+        transferTime=along ? .65 : 0
+        kickTime=along ? .48 : .16
         contact=null
       }
     }
     const scale=speed/Math.max(1,Math.hypot(f,s))
-    const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
-    const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
+    const dx=(f*Math.sin(moveYaw)+s*Math.cos(moveYaw))*scale
+    const dz=(-f*Math.cos(moveYaw)+s*Math.sin(moveYaw))*scale
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
     // Carry the kick through the arc while the original key stays held.
@@ -237,6 +310,27 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       const turn=Math.atan2(-dx,-dz)-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
+    // Project movement onto the surface. Markings only affect rendering.
+    if(!grounded && !kickTime && !contact && (f||s)){
+      contact=platforms.find(b=>{
+        if(!beside(b))return false
+        const n=normal(b)
+        return vx*n.x+vz*n.z<=.01 && Math.abs(dz*n.x-dx*n.z)>speed*.45
+      })
+    }
+    const face=contact && normal(contact)
+    const tangent=face && (dz*face.x-dx*face.z)
+    const running=face && !grounded && !impactTime && !pressed('KeyS') &&
+      Math.abs(tangent)>speed*.45 && dx*face.x+dz*face.z<=.01
+    if(running){
+      const sign=Math.sign(tangent)
+      runDirection={x:-face.z*sign,z:face.x*sign}
+      vx=runDirection.x*15.6
+      vz=runDirection.z*15.6
+      hero.rotation.y=Math.atan2(-vx,-vz)
+    }else if(contact || grounded || !transferTime){
+      runDirection=0
+    }
     move('x',vx*dt)
     if(!pull)move('z',vz*dt)
     if(pull)return
@@ -244,21 +338,25 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     buffer-=dt
     const old=p.y
     vy-=gravity*dt
-    if(contact && grace<=0)vy=Math.max(vy,-2.65)
+    if(running)vy=Math.max(vy,-1.25)
+    else if(contact && grace<=0)vy=Math.max(vy,-2.65)
     p.y+=vy*dt
     for(const b of platforms){
       if(!overlaps(b))continue
-      if(old>=b.y && p.y<=b.y){
+      const top=surface(b)
+      const follow=grounded && b.slope && Math.abs(old-top)<.08
+      if(follow || (old>=top && p.y<=top)){
         if(ignoredKeys.size)landingTurn=true
-        p.y=b.y
+        runDirection=transferTime=impactTime=0
+        p.y=top
         vy=0
         grace=.1
         ignoredKeys.clear()
         contact=lastKick=null
       }
-      if(old+1.8<=b.y-b.h && p.y+1.8>b.y-b.h){p.y=b.y-b.h-1.8; vy=0}
+      if(old+1.8<=top-b.h && p.y+1.8>top-b.h){p.y=top-b.h-1.8; vy=0}
     }
-    if(p.y<floor)reset()
+    if(p.y<floor){reset(); return}
     won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
     if(won){
       keys.clear()
@@ -266,16 +364,20 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       if(document.pointerLockElement)document.exitPointerLock()
       complete.showModal()
     }
-    const sliding=contact && vy<0 && grace<=0
-    if(sliding)hero.rotation.y=Math.sign(p.x-contact.x)*Math.PI/2
-    animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false,0,sliding)
+    const sliding=!running && contact && vy<0 && grace<=0
+    if(sliding)hero.rotation.y=Math.atan2(normal(contact).x,normal(contact).z)
+    const lean=running ? -Math.sign(tangent) : 0
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !running,false,0,sliding,lean)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
   const hasWalls=platforms.some(b=>b.kick)
   function draw(){
-    const below=Math.max(...platforms.filter(b=>b.y<=p.y && overlaps(b,.01)).map(b=>b.y))
+    const support=platforms.filter(b=>surface(b)<=p.y && overlaps(b,.01))
+      .sort((a,b)=>surface(b)-surface(a))[0]
+    const below=support && surface(support)
     shadow.visible=Number.isFinite(below)
     if(shadow.visible){
+      shadow.rotation.x=-Math.PI/2-Math.atan(support.slope||0)
       shadow.position.set(p.x,below+.012,p.z)
       shadow.scale.setScalar(1/(1+.25*(p.y-below)))
     }
@@ -289,7 +391,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
     const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump'+
-      (hasWalls?'　·　Jump again on striped walls to kick off':'')+'　·　R reset'
+      (runWalls.length?'　·　Run along walls · Jump to kick':hasWalls?'　·　Jump again against a wall to kick off':'')+'　·　R reset'
     if(hint.textContent!==message)hint.textContent=message
     renderer.render(scene,camera)
   }

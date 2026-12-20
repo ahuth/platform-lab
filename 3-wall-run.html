@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>03 / Wall Run</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "03 / Wall Run",
+  spawn: [0, 0, 0],
+  physics: { impactJump: 19.4 },
+  platforms: [
+    // Practice crossing. A normal jump also clears this gap.
+    box(0, -4, 0, 7, 16),
+    runWall(1, -6, -20, 0),
+    box(0, -23.5, 0, 7, 13),
+    ramp(-30, -54, 0, 10),
+
+    // Single run, then a transfer to the opposite wall.
+    box(0, -60, -10, 7, 12),
+    runWall(1, -60, -89, -10),
+    box(0, -95, -10, 7, 18),
+    runWall(1, -98, -124, -10),
+    runWall(-1, -118, -146, -10),
+    box(0, -150.5, -10, 7, 15),
+    ramp(-158, -186, -10, 12),
+
+    // Three runs lead to a striped kick wall and the raised finish.
+    box(0, -193, -22, 7, 14),
+    runWall(1, -194, -219, -22),
+    runWall(-1, -213, -238, -22),
+    runWall(1, -232, -257, -22),
+    wall(0, -257.5, -11, 6, 1, 14),
+    box(-1, -248, -14.15, 6, 6, .25),
+  ],
+  goal: [-2, -14.15, -249]
+})
+</script>
