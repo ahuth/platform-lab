@@ -13,7 +13,7 @@ aside{bottom:20px;left:50%;transform:translateX(-50%);width:max-content;pointer-
 }
 main {
   max-width: 880px;
-  margin: clamp(48px, 12vh, 140px) auto;
+  margin: 16px auto clamp(48px, 12vh, 140px);
   padding: 0 24px;
 }
 h1, h2, h3, p { margin: 0 }
@@ -34,7 +34,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 48px 0 18px;
+  margin: 16px 0 18px;
   color: #58616a;
 }
 h2::after { content: ""; flex: 1; height: 1px; background: #d6d7d3 }
