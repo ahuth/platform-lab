@@ -59,7 +59,9 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   const p=hero.position, keys=new Set()
   let yaw,pitch,vx,vy,vz,grace,buffer,won,climbing,reattachDelay
   const floor=Math.min(...platforms.map(b=>b.y))-6
+  let pull
   function reset(){
+    pull=null
     p.set(...spawn)
     hero.rotation.y=yaw=vx=vy=vz=buffer=0
     pitch=.51
@@ -92,14 +94,37 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   }
   function move(axis,amount){
     p[axis]+=amount
-    if(platforms.some(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))){
+    const wall=platforms.find(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))
+    if(wall){
       p[axis]-=amount
+      // Catch a near miss on descent without interrupting a rising jump.
+      if(!pull && vy<0 && wall.y-p.y<=.75){
+        // Aim just inside the nearest edge, even on wide platforms.
+        const inward=(delta,size)=>Math.sign(delta)*Math.max(0,Math.abs(delta)-Math.max(0,size/2-.4))
+        const dx=wall.r ? wall.x-p.x : inward(wall.x-p.x,wall.w)
+        const dz=wall.r ? wall.z-p.z : inward(wall.z-p.z,wall.d)
+        const reach=Math.min(1,.7/Math.hypot(dx,dz))
+        pull={x:p.x,y:p.y,z:p.z,dx:dx*reach,dz:dz*reach,top:wall.y,t:0}
+        hero.rotation.y=Math.atan2(-dx,-dz)
+        vx=vy=vz=grace=buffer=0
+      }
       if(axis==='x')vx=0
       else vz=0
     }
   }
   function step(dt){
     if(won)return
+    if(pull){
+      const t=pull.t=Math.min(1,pull.t+dt/.28)
+      const lift=Math.min(1,t/.6), slide=Math.max(0,(t-.6)/.4)
+      p.y=pull.y+(pull.top-pull.y)*lift*(2-lift)
+      p.x=pull.x+pull.dx*slide
+      p.z=pull.z+pull.dz*slide
+      animate(dt,0,false,true,1)
+      buffer=0
+      if(t===1){pull=null; grace=.1}
+      return
+    }
     const f=keys.has('KeyW')-keys.has('KeyS'), s=keys.has('KeyD')-keys.has('KeyA')
     const l=ladder
     reattachDelay-=dt
@@ -145,7 +170,8 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
     move('x',vx*dt)
-    move('z',vz*dt)
+    if(!pull)move('z',vz*dt)
+    if(pull)return
     grace-=dt
     buffer-=dt
     const old=p.y
