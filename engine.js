@@ -13,7 +13,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     speed:9.5, gravity:30, jump:11, impactJump:16.8,
     acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
   }
-  const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,150)
+  const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,500)
   const renderer = new T.WebGLRenderer({antialias:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
   const canvas = renderer.domElement
@@ -46,7 +46,6 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   resize()
   scene.background = new T.Color(0xc9def1)
   const runWalls=platforms.filter(b=>b.run)
-  scene.fog = runWalls.length ? new T.Fog(0xc9def1,65,145) : new T.Fog(0xc9def1,23,80)
   scene.add(new T.HemisphereLight(0xffffff,0xb6bfd4,1.65))
   const sun = new T.DirectionalLight(0xfff6e5,2)
   sun.position.set(6,10,4)
