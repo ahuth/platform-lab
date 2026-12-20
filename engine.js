@@ -2,8 +2,9 @@ function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
 function platformLab({title, platforms, spawn, goal, ladder, physics}) {
-  const {speed,gravity,jump,momentum,airControl} = {
-    speed:6.5, gravity:24, jump:9.5, momentum:.085, airControl:.55, ...physics
+  const {speed,gravity,jump,acceleration,braking,airAcceleration,airDrag} = {
+    speed:9.5, gravity:30, jump:11,
+    acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
   }
   const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,150)
   const renderer = new T.WebGLRenderer({antialias:true})
@@ -93,6 +94,8 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     p[axis]+=amount
     if(platforms.some(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))){
       p[axis]-=amount
+      if(axis==='x')vx=0
+      else vz=0
     }
   }
   function step(dt){
@@ -129,16 +132,20 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     const scale=speed/Math.max(1,Math.hypot(f,s))
     const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
     const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
-    const blend=1-Math.exp(-dt*(grace>0?1:airControl)/Math.max(.001,momentum))
-    vx+=(dx-vx)*blend
-    vz+=(dz-vz)*blend
+    if(grace>0 && buffer>0){vy=jump; grace=buffer=0}
+    // Jump grace persists briefly after walking off an edge.
+    const grounded=vy===0 && grace>0
+    const rate=grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
+    const ax=dx-vx, az=dz-vz
+    const blend=Math.min(1,rate*dt/(Math.hypot(ax,az)||1))
+    vx+=ax*blend
+    vz+=az*blend
     if(f||s){
       const turn=Math.atan2(-dx,-dz)-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
     move('x',vx*dt)
     move('z',vz*dt)
-    if(grace>0 && buffer>0){vy=jump; grace=buffer=0}
     grace-=dt
     buffer-=dt
     const old=p.y
