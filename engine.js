@@ -54,7 +54,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   function block(parent,color,x,y,z,w,h,d){
     return mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z)
   }
-  const solids=platforms.map(({x,y,z,w,d,h,r,kick})=>{
+  const solids=platforms.map(({x,y,z,w,d,h,r,kick,overhead})=>{
     const geometry=r?new T.CylinderGeometry(r,r,h,40):new T.BoxGeometry(w,h,d)
     if(kick){
       // Mark both kick faces with orange bands.
@@ -63,7 +63,9 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
           block(scene,orange,x+side*w/2,y-i,z,.025,.12,d)
       }
     }
-    return mesh(scene,geometry,kick?0x42536b:0xa7aaaf,x,y-h/2,z)
+    const solid=mesh(scene,geometry,kick?0x42536b:0xa7aaaf,x,y-h/2,z)
+    if(overhead)solid.userData={overhead,top:y}
+    return solid
   })
   if(ladder){
     const {x,z,bottom,top}=ladder
@@ -246,22 +248,20 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false,0,sliding)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
-  const overhead=solids.filter((mesh,i)=>platforms[i].overhead)
-  for(const mesh of overhead)mesh.material.transparent=true
   const hasWalls=platforms.some(b=>b.kick)
   function draw(){
     const below=Math.max(...platforms.filter(b=>b.y<=p.y && overlaps(b,.01)).map(b=>b.y))
     shadow.visible=Number.isFinite(below)
-    if(shadow.visible)shadow.position.set(p.x,below+.012,p.z)
+    if(shadow.visible){
+      shadow.position.set(p.x,below+.012,p.z)
+      shadow.scale.setScalar(1/(1+.25*(p.y-below)))
+    }
     target.copy(p).y+=1
     offset.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     ray.set(target,offset)
-    // Let the camera see through the return ledge on the approach.
-    for(const mesh of overhead){
-      const belowTop=mesh.position.y+mesh.geometry.parameters.height/2-p.y
-      mesh.material.opacity=T.MathUtils.clamp(1-belowTop,.15,1)
-    }
-    const hit=ray.intersectObjects(solids,false).find(hit=>hit.object.material.opacity===1)
+    // Keep the camera behind the opaque return ledge during the approach.
+    const hit=ray.intersectObjects(solids,false).find(({object})=>
+      !object.userData.overhead || p.y>=object.userData.top)
     camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
