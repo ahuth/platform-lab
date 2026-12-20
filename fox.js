@@ -78,9 +78,9 @@ function createFox() {
   rings(tail,cream,[[.689,.205,.201,.09],[.84,.157,.15,.15],[.99,.077,.079,.23],[1.08,0,0,.29]])
 
   let time=0, stride=0
-  function animate(dt,run,airborne,climbing){
+  function animate(dt,run,airborne,climbing,climbDirection=0){
     time+=dt
-    stride+=dt*(climbing?10:run*13)
+    stride+=dt*(climbing?10*climbDirection:run*13)
     const swing=Math.sin(stride)*(climbing?1:run)
     body.position.y=.46+(airborne ? .035 : .046*Math.abs(swing))
     body.rotation.x=climbing?0:-.14*run

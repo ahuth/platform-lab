@@ -56,14 +56,15 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   shadow.material.transparent=true
   shadow.material.opacity=.35
   const p=hero.position, keys=new Set()
-  let yaw,pitch,vx,vy,vz,grace,buffer,won
+  let yaw,pitch,vx,vy,vz,grace,buffer,won,climbing,reattachDelay
   const floor=Math.min(...platforms.map(b=>b.y))-6
   function reset(){
     p.set(...spawn)
     hero.rotation.y=yaw=vx=vy=vz=buffer=0
     pitch=.51
     grace=.1
-    won=false
+    won=climbing=false
+    reattachDelay=0
   }
   reset()
   onkeydown=e=>{
@@ -97,6 +98,34 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   function step(dt){
     if(won)return
     const f=keys.has('KeyW')-keys.has('KeyS'), s=keys.has('KeyD')-keys.has('KeyA')
+    const l=ladder
+    reattachDelay-=dt
+    if(!climbing && l && reattachDelay<=0 && Math.abs(p.x-l.x)<.72){
+      const atFace=p.z>=l.z && p.z<l.z+.65 && p.y>=l.bottom-.1 && p.y<l.top
+      const atLip=p.y===l.top && Math.abs(p.z-l.z)<.65
+      if((atFace && (f>0 || (f<0 && p.y>l.bottom))) || (atLip && f<0)){
+        climbing=true
+        p.x=l.x
+        p.z=l.z+.4
+        hero.rotation.y=vx=vy=vz=grace=0
+      }
+    }
+    if(climbing && buffer>0){
+      climbing=false
+      buffer=0
+      vy=jump
+      vz=speed
+      reattachDelay=.3
+    }else if(climbing){
+      p.y=Math.max(l.bottom,Math.min(l.top,p.y+4*f*dt))
+      if(p.y===l.top || p.y===l.bottom){
+        climbing=false
+        grace=.1
+        if(p.y===l.top)p.z=l.z-.45
+      }
+      animate(dt,0,false,climbing,f)
+      return
+    }
     const scale=speed/Math.max(1,Math.hypot(f,s))
     const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
     const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
@@ -109,14 +138,6 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     }
     move('x',vx*dt)
     move('z',vz*dt)
-    const l=ladder
-    const climbing=l && Math.abs(p.x-l.x)<.72 && p.z>=l.z && p.z<l.z+.65 &&
-       p.y>=l.bottom-.1 && p.y<l.top && dz<-.5
-    if(climbing){
-      vy=0
-      p.y=Math.min(l.top,p.y+4*dt)
-      if(p.y===l.top)p.z=l.z-.45
-    }
     if(grace>0 && buffer>0){vy=jump; grace=buffer=0}
     grace-=dt
     buffer-=dt
@@ -130,7 +151,7 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     }
     if(p.y<floor)reset()
     won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
-    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !climbing,climbing)
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
   function draw(){
