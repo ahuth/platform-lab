@@ -83,3 +83,34 @@ h3 { font-size: 30px; letter-spacing: -.04em; margin: 4px 0 8px }
   .level div { padding-left: 6px }
   .level svg { align-self: start; margin: 10px 6px 0 0 }
 }
+
+.game dialog {
+  border: 0;
+  border-radius: 20px;
+  padding: 32px;
+  background: #f6f5f1;
+  color: #202936;
+  text-align: center;
+  box-shadow: 0 16px 60px #19243244;
+}
+.game dialog::backdrop { background: #19243280 }
+.game dialog h2 {
+  display: block;
+  margin: 0;
+  color: inherit;
+  font: 750 36px system-ui;
+  letter-spacing: -.05em;
+  text-transform: none;
+}
+.game dialog p { margin: 6px 0 24px }
+.game dialog button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: #e3e5e7;
+  color: inherit;
+  font: 600 15px system-ui;
+}
+.game dialog button:last-child { background: #be400e; color: white }
+.game dialog button:hover { filter: brightness(.9) }

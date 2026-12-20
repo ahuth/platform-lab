@@ -1,7 +1,7 @@
 function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
-function platformLab({title, platforms, spawn, goal, ladder, physics}) {
+function platformLab({title, platforms, spawn, goal, ladder, physics, nextLevel}) {
   const {speed,gravity,jump,acceleration,braking,airAcceleration,airDrag} = {
     speed:9.5, gravity:30, jump:11,
     acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
@@ -14,6 +14,22 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   document.body.insertAdjacentHTML('beforeend',
     '<a href="index.html">← Levels　 /　 '+title+'</a><aside></aside>')
   const hint = document.querySelector('aside')
+  const complete=document.createElement('dialog')
+  complete.setAttribute('aria-labelledby','result')
+  complete.innerHTML=`<h2 id="result">Completed!</h2><p></p>
+    <button>Back to Levels</button> <button>Replay</button>`
+  complete.querySelector('p').textContent=title
+  const [quit,replay]=complete.querySelectorAll('button')
+  quit.onclick=()=>location.href='index.html'
+  replay.onclick=()=>{reset(); canvas.requestPointerLock()}
+  if(nextLevel){
+    const next=document.createElement('button')
+    next.textContent='Next Level'
+    next.onclick=()=>location.href=nextLevel
+    complete.append(next)
+  }
+  complete.oncancel=e=>e.preventDefault()
+  document.body.append(complete)
   function resize(){
     renderer.setSize(innerWidth,innerHeight)
     camera.aspect = innerWidth/innerHeight
@@ -61,6 +77,8 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   const floor=Math.min(...platforms.map(b=>b.y))-6
   let pull
   function reset(){
+    complete.close()
+    hint.hidden=false
     pull=null
     p.set(...spawn)
     hero.rotation.y=yaw=vx=vy=vz=buffer=0
@@ -72,8 +90,9 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
   reset()
   onkeydown=e=>{
     if(e.repeat)return
-    keys.add(e.code)
     if(e.code==='KeyR') reset()
+    if(won)return
+    keys.add(e.code)
     if(e.code==='Space'){ e.preventDefault(); buffer=.13 }
   }
   onkeyup=e=>keys.delete(e.code)
@@ -184,6 +203,12 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     }
     if(p.y<floor)reset()
     won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
+    if(won){
+      keys.clear()
+      hint.hidden=true
+      if(document.pointerLockElement)document.exitPointerLock()
+      complete.showModal()
+    }
     animate(dt,Math.hypot(vx,vz)/speed,grace<=0,false)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
@@ -198,8 +223,7 @@ function platformLab({title, platforms, spawn, goal, ladder, physics}) {
     camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
-    const message=won?'Finished　 /　 R to replay':
-      (document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump　·　R reset'
+    const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump　·　R reset'
     if(hint.textContent!==message)hint.textContent=message
     renderer.render(scene,camera)
   }
