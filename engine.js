@@ -1,0 +1,168 @@
+function box(x,z,y,w,d,h=1) { return {x,z,y,w,d,h} }
+function disc(x,z,y,r) { return {x,z,y,r,h:1} }
+
+function practice({title, platforms, spawn, goal, ladder, physics}) {
+  const {speed,gravity,jump,momentum,airControl} = {
+    speed:6.5, gravity:24, jump:9.5, momentum:.085, airControl:.55, ...physics
+  }
+  const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,150)
+  const renderer = new T.WebGLRenderer({antialias:true})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  const canvas = renderer.domElement
+  document.body.append(canvas)
+  document.body.insertAdjacentHTML('beforeend',
+    '<a href="index.html">← Levels　 /　 '+title+'</a><aside></aside>')
+  const hint = document.querySelector('aside')
+  function resize(){
+    renderer.setSize(innerWidth,innerHeight)
+    camera.aspect = innerWidth/innerHeight
+    camera.updateProjectionMatrix()
+  }
+  onresize = resize
+  resize()
+  scene.background = new T.Color(0xc9def1)
+  scene.fog = new T.Fog(0xc9def1,23,80)
+  scene.add(new T.HemisphereLight(0xffffff,0xb6bfd4,1.65))
+  const sun = new T.DirectionalLight(0xfff6e5,2)
+  sun.position.set(6,10,4)
+  scene.add(sun)
+  const orange=0xff5919, dark=0x273346
+  function mesh(parent,geometry,color,x,y,z){
+    const m=new T.Mesh(geometry,new T.MeshStandardMaterial({color,flatShading:true}))
+    m.position.set(x,y,z)
+    parent.add(m)
+    return m
+  }
+  function block(parent,color,x,y,z,w,h,d){
+    return mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z)
+  }
+  const solids=platforms.map(({x,y,z,w,d,h,r})=>{
+    const geometry=r?new T.CylinderGeometry(r,r,h,40):new T.BoxGeometry(w,h,d)
+    return mesh(scene,geometry,0xa7aaaf,x,y-h/2,z)
+  })
+  if(ladder){
+    const {x,z,bottom,top}=ladder
+    for(const side of [-.54,.54])
+      block(scene,orange,x+side,(bottom+top)/2+.4,z+.12,.1,top-bottom+.8,.13)
+    for(let y=bottom+.35;y<=top;y+=.36) block(scene,dark,x,y,z+.12,1.05,.07,.12)
+  }
+  const [gx,gy,gz]=goal
+  block(scene,dark,gx,gy+1.5,gz,.07,3,.07)
+  block(scene,orange,gx+.6,gy+2.65,gz,1.2,.68,.06)
+  const hero=new T.Group()
+  scene.add(hero)
+  mesh(hero,new T.CapsuleGeometry(.32,.34,5,16),orange,0,.84,0)
+  mesh(hero,new T.SphereGeometry(.37,20,14),0xfff9ec,0,1.47,0)
+  block(hero,dark,0,1.47,-.27,.51,.2,.18)
+  block(hero,dark,0,.87,.29,.39,.49,.2)
+  const legs=[-1,1].map(s=>{
+    block(hero,orange,s*.37,.84,0,.16,.51,.22)
+    return block(hero,dark,s*.16,.26,0,.21,.52,.27)
+  })
+  const shadow=mesh(scene,new T.CircleGeometry(.43,32),dark,0,0,0)
+  shadow.rotation.x=-Math.PI/2
+  shadow.material.transparent=true
+  shadow.material.opacity=.35
+  const p=hero.position, keys=new Set()
+  let yaw,pitch,vx,vy,vz,grace,buffer,won,phase=0
+  const floor=Math.min(...platforms.map(b=>b.y))-6
+  function reset(){
+    p.set(...spawn)
+    hero.rotation.y=yaw=vx=vy=vz=buffer=0
+    pitch=.51
+    grace=.1
+    won=false
+  }
+  reset()
+  onkeydown=e=>{
+    if(e.repeat)return
+    keys.add(e.code)
+    if(e.code==='KeyR') reset()
+    if(e.code==='Space'){ e.preventDefault(); buffer=.13 }
+  }
+  onkeyup=e=>keys.delete(e.code)
+  onblur=()=>keys.clear()
+  canvas.onclick=()=>canvas.requestPointerLock()
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.onmousedown=e=>{if(e.button===2)buffer=.13}
+  onmousemove=e=>{
+    if(document.pointerLockElement===canvas){
+      yaw+=e.movementX*.0026
+      pitch=T.MathUtils.clamp(pitch+e.movementY*.0026,-.95,1.48)
+    }
+  }
+  function overlaps(b,r=.24){
+    const x=Math.abs(p.x-b.x), z=Math.abs(p.z-b.z)
+    return b.r?Math.hypot(x,z)<b.r+r:
+      Math.hypot(Math.max(0,x-b.w/2),Math.max(0,z-b.d/2))<r
+  }
+  function move(axis,amount){
+    p[axis]+=amount
+    if(platforms.some(b=>p.y<b.y && p.y+1.8>b.y-b.h && overlaps(b))){
+      p[axis]-=amount
+    }
+  }
+  function step(dt){
+    if(won)return
+    const f=keys.has('KeyW')-keys.has('KeyS'), s=keys.has('KeyD')-keys.has('KeyA')
+    const scale=speed/Math.max(1,Math.hypot(f,s))
+    const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
+    const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
+    const blend=1-Math.exp(-dt*(grace>0?1:airControl)/Math.max(.001,momentum))
+    vx+=(dx-vx)*blend
+    vz+=(dz-vz)*blend
+    if(f||s){
+      const turn=Math.atan2(-dx,-dz)-hero.rotation.y
+      hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
+    }
+    move('x',vx*dt)
+    move('z',vz*dt)
+    const l=ladder
+    if(l && Math.abs(p.x-l.x)<.72 && p.z>=l.z && p.z<l.z+.65 &&
+       p.y>=l.bottom-.1 && p.y<l.top && dz<-.5){
+      vy=0
+      p.y=Math.min(l.top,p.y+4*dt)
+      if(p.y===l.top)p.z=l.z-.45
+    }
+    if(grace>0 && buffer>0){vy=jump; grace=buffer=0}
+    grace-=dt
+    buffer-=dt
+    const old=p.y
+    vy-=gravity*dt
+    p.y+=vy*dt
+    for(const b of platforms){
+      if(!overlaps(b))continue
+      if(old>=b.y && p.y<=b.y){p.y=b.y; vy=0; grace=.1}
+      if(old+1.8<=b.y-b.h && p.y+1.8>b.y-b.h){p.y=b.y-b.h-1.8; vy=0}
+    }
+    if(p.y<floor)reset()
+    won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
+    phase+=dt*12
+    legs[0].rotation.x=-(legs[1].rotation.x=grace>0?
+      Math.sin(phase)*Math.hypot(vx,vz)*.07:.55)
+  }
+  const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
+  function draw(){
+    const below=Math.max(...platforms.filter(b=>b.y<=p.y && overlaps(b,.01)).map(b=>b.y))
+    shadow.visible=Number.isFinite(below)
+    if(shadow.visible)shadow.position.set(p.x,below+.012,p.z)
+    target.copy(p).y+=1
+    offset.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+    ray.set(target,offset)
+    const hit=ray.intersectObjects(solids,false)[0]
+    camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
+    camera.lookAt(target)
+    hero.visible=camera.position.distanceTo(target)>1
+    const message=won?'Finished　 /　 R to replay':
+      (document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump　·　R reset'
+    if(hint.textContent!==message)hint.textContent=message
+    renderer.render(scene,camera)
+  }
+  let last=performance.now(), elapsed=0
+  renderer.setAnimationLoop(now=>{
+    elapsed+=Math.min(.1,(now-last)/1000)
+    last=now
+    while(elapsed>=1/120){step(1/120);elapsed-=1/120}
+    draw()
+  })
+}

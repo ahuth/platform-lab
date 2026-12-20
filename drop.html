@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>01 / The Drop</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="engine.js"></script>
+<script>
+practice({
+  title: "01 / The Drop",
+  physics: {}, // Optional overrides, e.g. { speed: 7, gravity: 22, momentum: .12 }
+  spawn: [0, 0, 2],
+  // Centers in X and Z, then surface height. Forward is negative Z.
+  platforms: [
+    box(0, 1, 0, 7, 5),
+    disc(0, -3, 0, 3),
+    disc(-2.6, -8, .75, 1.85),
+    disc(2, -10.8, 1.5, 1.85),
+    box(0, -16, 2.25, 12, 5),
+    box(2, -24, -8, 2, 9),
+    box(2, -34, -9, 2, 6),
+    box(3, -38, -9, 4, 2),
+    box(5, -40, -9, 2, 4),
+    box(5, -44, 1, 5, 4, 11)
+  ],
+  ladder: { x: 5, z: -42, bottom: -9, top: 1 },
+  goal: [5, 1, -45]
+})
+</script>
