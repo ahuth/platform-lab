@@ -49,22 +49,14 @@ function practice({title, platforms, spawn, goal, ladder, physics}) {
   const [gx,gy,gz]=goal
   block(scene,dark,gx,gy+1.5,gz,.07,3,.07)
   block(scene,orange,gx+.6,gy+2.65,gz,1.2,.68,.06)
-  const hero=new T.Group()
+  const {root:hero,animate}=createFox()
   scene.add(hero)
-  mesh(hero,new T.CapsuleGeometry(.32,.34,5,16),orange,0,.84,0)
-  mesh(hero,new T.SphereGeometry(.37,20,14),0xfff9ec,0,1.47,0)
-  block(hero,dark,0,1.47,-.27,.51,.2,.18)
-  block(hero,dark,0,.87,.29,.39,.49,.2)
-  const legs=[-1,1].map(s=>{
-    block(hero,orange,s*.37,.84,0,.16,.51,.22)
-    return block(hero,dark,s*.16,.26,0,.21,.52,.27)
-  })
   const shadow=mesh(scene,new T.CircleGeometry(.43,32),dark,0,0,0)
   shadow.rotation.x=-Math.PI/2
   shadow.material.transparent=true
   shadow.material.opacity=.35
   const p=hero.position, keys=new Set()
-  let yaw,pitch,vx,vy,vz,grace,buffer,won,phase=0
+  let yaw,pitch,vx,vy,vz,grace,buffer,won
   const floor=Math.min(...platforms.map(b=>b.y))-6
   function reset(){
     p.set(...spawn)
@@ -118,8 +110,9 @@ function practice({title, platforms, spawn, goal, ladder, physics}) {
     move('x',vx*dt)
     move('z',vz*dt)
     const l=ladder
-    if(l && Math.abs(p.x-l.x)<.72 && p.z>=l.z && p.z<l.z+.65 &&
-       p.y>=l.bottom-.1 && p.y<l.top && dz<-.5){
+    const climbing=l && Math.abs(p.x-l.x)<.72 && p.z>=l.z && p.z<l.z+.65 &&
+       p.y>=l.bottom-.1 && p.y<l.top && dz<-.5
+    if(climbing){
       vy=0
       p.y=Math.min(l.top,p.y+4*dt)
       if(p.y===l.top)p.z=l.z-.45
@@ -137,9 +130,7 @@ function practice({title, platforms, spawn, goal, ladder, physics}) {
     }
     if(p.y<floor)reset()
     won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
-    phase+=dt*12
-    legs[0].rotation.x=-(legs[1].rotation.x=grace>0?
-      Math.sin(phase)*Math.hypot(vx,vz)*.07:.55)
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !climbing,climbing)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
   function draw(){
