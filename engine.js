@@ -9,9 +9,9 @@ function ramp(from,to,y,drop) {
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
 function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics, nextLevel}) {
-  const {speed,gravity,jump,impactJump,acceleration,braking,airAcceleration,airDrag} = {
-    speed:9.5, gravity:30, jump:11, impactJump:16.8,
-    acceleration:63, braking:94, airAcceleration:33, airDrag:13, ...physics
+  const {speed,gravity,jump,impactJump,airSpeed,acceleration,braking,airAcceleration,airDrag} = {
+    speed:12, airSpeed:9.5, gravity:30, jump:11, impactJump:16.8,
+    acceleration:100, braking:149, airAcceleration:33, airDrag:13, ...physics
   }
   const T = THREE, scene = new T.Scene(), camera = new T.PerspectiveCamera(59,1,.05,500)
   const renderer = new T.WebGLRenderer({antialias:true})
@@ -297,11 +297,11 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
         contact=null
       }
     }
-    const scale=speed/Math.max(1,Math.hypot(f,s))
-    const dx=(f*Math.sin(moveYaw)+s*Math.cos(moveYaw))*scale
-    const dz=(-f*Math.cos(moveYaw)+s*Math.sin(moveYaw))*scale
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
+    const scale=(grounded ? speed : airSpeed)/Math.max(1,Math.hypot(f,s))
+    const dx=(f*Math.sin(moveYaw)+s*Math.cos(moveYaw))*scale
+    const dz=(-f*Math.cos(moveYaw)+s*Math.sin(moveYaw))*scale
     // Carry the kick through the arc while the original key stays held.
     const coasting=ignoredKeys.size && !f && !s
     const carryingKick=kickTime>0 && !steeringAfterKick && !grounded
@@ -323,13 +323,13 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       contact=platforms.find(b=>{
         if(!beside(b))return false
         const n=normal(b)
-        return vx*n.x+vz*n.z<=.01 && Math.abs(dz*n.x-dx*n.z)>speed*.45
+        return vx*n.x+vz*n.z<=.01 && Math.abs(dz*n.x-dx*n.z)>airSpeed*.45
       })
     }
     const face=contact && normal(contact)
     const tangent=face && (dz*face.x-dx*face.z)
     const running=face && !grounded && !impactTime && !pressed('KeyS') &&
-      Math.abs(tangent)>speed*.45 && dx*face.x+dz*face.z<=.01
+      Math.abs(tangent)>airSpeed*.45 && dx*face.x+dz*face.z<=.01
     if(running){
       const sign=Math.sign(tangent)
       runDirection={x:-face.z*sign,z:face.x*sign}
