@@ -85,11 +85,15 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   const p=hero.position, keys=new Set()
   let yaw,pitch,vx,vy,vz,grace,buffer,won,climbing,reattachDelay
   const floor=Math.min(...platforms.map(b=>b.y))-6
-  let pull,contact,lastKick,kickTime
+  const ignoredKeys=new Set()
+  const pressed=code=>keys.has(code) && !ignoredKeys.has(code)
+  let pull,contact,lastKick,kickTime,landingTurn
   function reset(){
+    ignoredKeys.clear()
     complete.close()
     hint.hidden=false
     contact=lastKick=null
+    landingTurn=false
     kickTime=0
     pull=null
     p.set(...spawn)
@@ -109,8 +113,8 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     keys.add(e.code)
     if(e.code==='Space'){ e.preventDefault(); buffer=.13 }
   }
-  onkeyup=e=>keys.delete(e.code)
-  onblur=()=>keys.clear()
+  onkeyup=e=>{keys.delete(e.code); ignoredKeys.delete(e.code)}
+  onblur=()=>{keys.clear(); ignoredKeys.clear()}
   canvas.onclick=()=>canvas.requestPointerLock()
   canvas.oncontextmenu=e=>e.preventDefault()
   canvas.onmousedown=e=>{if(e.button===2)buffer=.13}
@@ -157,10 +161,10 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       p.z=pull.z+pull.dz*slide
       animate(dt,0,false,true,1)
       buffer=0
-      if(t===1){contact=lastKick=null; pull=null; grace=.1}
+      if(t===1){ignoredKeys.clear(); contact=lastKick=null; pull=null; grace=.1}
       return
     }
-    const f=keys.has('KeyW')-keys.has('KeyS'), s=keys.has('KeyD')-keys.has('KeyA')
+    let f=pressed('KeyW')-pressed('KeyS'), s=pressed('KeyD')-pressed('KeyA')
     const l=ladder
     reattachDelay-=dt
     if(!climbing && l && reattachDelay<=0 && Math.abs(p.x-l.x)<.72){
@@ -189,9 +193,6 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       animate(dt,0,false,climbing,f)
       return
     }
-    const scale=speed/Math.max(1,Math.hypot(f,s))
-    const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
-    const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
     kickTime=Math.max(0,kickTime-dt)
     if(contact && (p.y>=contact.y || p.y+1.8<=contact.y-contact.h ||
        Math.abs(p.z-contact.z)>contact.d/2 || !overlaps(contact,.33)))contact=null
@@ -201,23 +202,38 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     }else if(contact && buffer>0 && grace<=0){
       const side=Math.sign(p.x-contact.x)
       if(side!==lastKick){
+        // Ignore held input into the wall until keyup or landing, even across kicks.
+        if(f*Math.sin(yaw)*side<-.001)ignoredKeys.add(f>0?'KeyW':'KeyS')
+        if(s*Math.cos(yaw)*side<-.001)ignoredKeys.add(s>0?'KeyD':'KeyA')
+        f=pressed('KeyW')-pressed('KeyS')
+        s=pressed('KeyD')-pressed('KeyA')
         vx=side*10.8
         vy=11.6
         vz=buffer=0
         hero.rotation.y=-side*Math.PI/2
         lastKick=side
+        landingTurn=false
         kickTime=.16
         contact=null
       }
     }
+    const scale=speed/Math.max(1,Math.hypot(f,s))
+    const dx=(f*Math.sin(yaw)+s*Math.cos(yaw))*scale
+    const dz=(-f*Math.cos(yaw)+s*Math.sin(yaw))*scale
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
-    const rate=kickTime>0 ? 5 : grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
+    // Carry the kick through the arc while the original key stays held.
+    const coasting=ignoredKeys.size && !f && !s
+    const rate=kickTime>0 || coasting ? 5 :
+      grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
     const ax=dx-vx, az=dz-vz
     const blend=Math.min(1,rate*dt/(Math.hypot(ax,az)||1))
     vx+=ax*blend
     vz+=az*blend
-    if(!kickTime && (f||s)){
+    // Ground input brakes immediately. Finish the kick facing outward until
+    // the fox actually starts moving back toward the wall.
+    if(landingTurn && (vx*dx+vz*dz>=0 || !grounded))landingTurn=false
+    if(!landingTurn && !kickTime && (f||s)){
       const turn=Math.atan2(-dx,-dz)-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*dt*18
     }
@@ -232,7 +248,14 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     p.y+=vy*dt
     for(const b of platforms){
       if(!overlaps(b))continue
-      if(old>=b.y && p.y<=b.y){p.y=b.y; vy=0; grace=.1; contact=lastKick=null}
+      if(old>=b.y && p.y<=b.y){
+        if(ignoredKeys.size)landingTurn=true
+        p.y=b.y
+        vy=0
+        grace=.1
+        ignoredKeys.clear()
+        contact=lastKick=null
+      }
       if(old+1.8<=b.y-b.h && p.y+1.8>b.y-b.h){p.y=b.y-b.h-1.8; vy=0}
     }
     if(p.y<floor)reset()
