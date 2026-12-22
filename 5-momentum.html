@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>05 / Momentum</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+function gate(z,floor){
+  return {...box(0,z,floor+4.3,8,2,3),gate:true}
+}
+platformLab({
+  title: "05 / Momentum",
+  spawn: [0, 0, 0],
+  platforms: [
+    // Slide under the beam, then launch from the flat runway.
+    box(0, -10, 0, 7, 30),
+    gate(-13, 0),
+    box(0, -41.5, 0, 7, 16),
+
+    // Bank speed on the descent to clear a wider gap.
+    ramp(-49.5, -77.5, 0, 10),
+    box(0, -85, -10, 7, 15),
+    gate(-84, -10),
+    box(0, -113.5, -10, 7, 18),
+
+    // Two low beams leave a shorter takeoff window.
+    ramp(-122.5, -154.5, -10, 12),
+    box(0, -164.5, -22, 7, 20),
+    gate(-158, -22),
+    gate(-169, -22),
+    box(0, -196, -22, 6, 18)
+  ],
+  goal: [0, -22, -201]
+})
+</script>

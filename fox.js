@@ -129,7 +129,7 @@ function createFox(scene) {
     limb.quaternion.setFromUnitVectors(down,reach.normalize())
   }
   let time=0, stride=0
-  function animate(dt,run,airborne,climbing,climbDirection=0,sliding=false,side=0,distance=0){
+  function animate(dt,run,airborne,climbing,climbDirection=0,sliding=false,side=0,distance=0,low=false,longJump=false){
     time+=dt
     stride+=dt*(climbing?10*climbDirection:run*13)
     const swing=Math.sin(stride)*(climbing?1:run)
@@ -139,6 +139,16 @@ function createFox(scene) {
     tail.rotation.order='YXZ'
     tail.rotation.y=.48+.23*Math.sin(time*3)+.17*swing
     tail.rotation.x=1.24+.19*run+.09*Math.cos(time*3)
+    if(low){
+      body.position.y=.24
+      body.rotation.x=1.15
+      head.rotation.x=-1.04
+      tail.rotation.x=.15
+    }else if(longJump){
+      body.rotation.x=-.66
+      head.rotation.x=.52
+      tail.rotation.x=1.86
+    }
     if(side){
       body.position.set(side*(distance-.41),.48+.025*Math.sin(stride*2),0)
       body.rotation.set(sliding ? .08:-.17,sliding ? -side*.45 : 0,side*(sliding ? .24:.34))
@@ -151,6 +161,10 @@ function createFox(scene) {
       arm.scale.y=leg.scale.y=1
       leg.rotation.set(s*(airborne ? .58 : .79*swing),0,0)
       arm.rotation.set(climbing?2+s*swing*.83:-s*swing*.88,0,s*(airborne?1.14:.16))
+      if(low || longJump){
+        leg.rotation.x=low ? .22+s*.08 : -.64+s*.34
+        arm.rotation.set(low ? -1.12 : -1.02,0,s*(low ? .45 : .84))
+      }
       if(!side)continue
       if(s===side){
         plant(arm,side*(distance-.07),sliding?1.04:1.18,sliding ? -.26 : -.12,.34)

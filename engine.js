@@ -60,8 +60,9 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   function block(parent,color,x,y,z,w,h,d){
     return mesh(parent,new T.BoxGeometry(w,h,d),color,x,y,z)
   }
-  const solids=platforms.map(({x,y,z,w,d,h,r,kick,overhead,slope,run})=>{
+  const solids=platforms.map(({x,y,z,w,d,h,r,kick,overhead,slope,run,gate})=>{
     const geometry=r?new T.CylinderGeometry(r,r,h,40):new T.BoxGeometry(w,h,d)
+    if(gate)block(scene,orange,x,y-h+.12,z,w+.02,.24,d+.02)
     if(slope)geometry.applyMatrix4(new T.Matrix4().makeShear(0,0,0,0,0,slope))
     if(run){
       const face=x-Math.sign(x)*w/2
@@ -80,7 +81,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
           else block(scene,orange,x+side*w/2,y-i,z,.025,.12,d)
       }
     }
-    const solid=mesh(scene,geometry,run?0x196276:kick?0x42536b:0xa7aaaf,x,y-h/2,z)
+    const solid=mesh(scene,geometry,run?0x196276:gate||kick?0x42536b:0xa7aaaf,x,y-h/2,z)
     if(overhead)solid.userData={overhead,top:y}
     return solid
   })
@@ -106,10 +107,12 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
   const pressed=code=>keys.has(code) && !ignoredKeys.has(code)
   let steeringAfterKick=false
   let runDirection,transferTime=0,impactTime=0
+  let low=false,longJump=false
   let pull,contact,lastKick,kickTime,landingTurn
   function reset(){
     runDirection=transferTime=impactTime=0
     ignoredKeys.clear()
+    low=longJump=false
     clearDust()
     complete.close()
     hint.hidden=false
@@ -175,13 +178,14 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     return Math.abs(x)-b.w/2>Math.abs(z)-b.d/2 ?
       {x:Math.sign(x),z:0} : {x:0,z:Math.sign(z)}
   }
+  function height(){return low ? 1.2 : 1.8}
   function beside(b,reach=runReach){
-    return p.y<surface(b) && p.y+1.8>surface(b)-b.h && overlaps(b,reach) &&
+    return p.y<surface(b) && p.y+height()>surface(b)-b.h && overlaps(b,reach) &&
       (b.r || Math.abs(p.x-b.x)<=b.w/2 || Math.abs(p.z-b.z)<=b.d/2)
   }
   function move(axis,amount){
     p[axis]+=amount
-    const wall=platforms.find(b=>p.y+(b.slope ? .08 : 0)<surface(b) && p.y+1.8>surface(b)-b.h && overlaps(b))
+    const wall=platforms.find(b=>p.y+(b.slope ? .08 : 0)<surface(b) && p.y+height()>surface(b)-b.h && overlaps(b))
     if(wall){
       p[axis]-=amount
       if(beside(wall)){
@@ -198,6 +202,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
         const dx=wall.r ? wall.x-p.x : inward(wall.x-p.x,wall.w)
         const dz=wall.r ? wall.z-p.z : inward(wall.z-p.z,wall.d)
         const reach=Math.min(1,.7/Math.hypot(dx,dz))
+        low=longJump=false
         pull={x:p.x,y:p.y,z:p.z,dx:dx*reach,dz:dz*reach,top:wall.y,t:0}
         hero.rotation.y=Math.atan2(-dx,-dz)
         vx=vy=vz=grace=buffer=0
@@ -226,6 +231,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       const atFace=p.z>=l.z && p.z<l.z+.65 && p.y>=l.bottom-.1 && p.y<l.top
       const atLip=p.y===l.top && Math.abs(p.z-l.z)<.65
       if((atFace && (f>0 || (f<0 && p.y>l.bottom))) || (atLip && f<0)){
+        low=longJump=false
         climbing=true
         p.x=l.x
         p.z=l.z+.4
@@ -271,12 +277,19 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       const n=normal(b)
       return n.x*runDirection.x+n.z*runDirection.z<-.9
     })
-    if(grace>0 && buffer>0){
-      vy=jump
+    const slideHeld=keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const moving=Math.hypot(vx,vz)
+    const blocked=low && platforms.some(b=>surface(b)>p.y && surface(b)-b.h<p.y+1.8 && overlaps(b))
+    low=blocked || (slideHeld && grace>0 && (moving>=6 || (low && (f||s))))
+    if(grace>0 && buffer>0 && !blocked){
+      longJump=low && moving>=6
+      low=false
+      vy=longJump ? 9.5 : jump
       grace=buffer=0
     }else if(contact && !approaching && buffer>0 && grace<=0){
       const n=normal(contact)
       if(!lastKick || n.x*lastKick.x+n.z*lastKick.z<.5){
+        longJump=false
         const along=runDirection && !impactTime
         const forward=n.x*Math.sin(moveYaw)-n.z*Math.cos(moveYaw)
         const right=n.x*Math.cos(moveYaw)+n.z*Math.sin(moveYaw)
@@ -300,13 +313,22 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     }
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
-    const scale=(grounded ? speed : airSpeed)/Math.max(1,Math.hypot(f,s))
+    // Carry downhill speed across the takeoff and preserve it while steering.
+    let targetSpeed=grounded ? speed : airSpeed
+    if(low && grounded){
+      const slope=slopes.find(b=>overlaps(b) && Math.abs(p.y-surface(b))<.08)
+      const grade=slope ? -vz*slope.slope/(moving||1) : 0
+      targetSpeed=Math.min(23,Math.max(16,moving+dt*(32*grade-2)))
+    }else if(longJump){
+      targetSpeed=Math.max(16,moving)
+    }
+    const scale=targetSpeed/Math.max(1,Math.hypot(f,s))
     const dx=(f*Math.sin(moveYaw)+s*Math.cos(moveYaw))*scale
     const dz=(-f*Math.cos(moveYaw)+s*Math.sin(moveYaw))*scale
     // Carry the kick through the arc while the original key stays held.
     const coasting=ignoredKeys.size && !f && !s
     const carryingKick=kickTime>0 && !steeringAfterKick && !grounded
-    const rate=carryingKick || coasting ? 5 :
+    const rate=longJump ? (f||s ? 20 : 4) : low ? 34 : carryingKick || coasting ? 5 :
       grounded ? (f||s ? acceleration : braking) : (f||s ? airAcceleration : airDrag)
     const ax=dx-vx, az=dz-vz
     const blend=Math.min(1,rate*dt/(Math.hypot(ax,az)||1))
@@ -332,6 +354,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     const running=face && !grounded && !impactTime && !pressed('KeyS') &&
       Math.abs(tangent)>airSpeed*.45 && dx*face.x+dz*face.z<=.01
     if(running){
+      longJump=false
       const sign=Math.sign(tangent)
       runDirection={x:-face.z*sign,z:face.x*sign}
       vx=runDirection.x*15.6
@@ -357,13 +380,14 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       if(follow || (old>=top && p.y<=top)){
         if(ignoredKeys.size)landingTurn=true
         runDirection=transferTime=impactTime=0
+        longJump=false
         p.y=top
         vy=0
         grace=.1
         ignoredKeys.clear()
         contact=lastKick=null
       }
-      if(old+1.8<=top-b.h && p.y+1.8>top-b.h){p.y=top-b.h-1.8; vy=0}
+      if(old+height()<=top-b.h && p.y+height()>top-b.h){p.y=top-b.h-height(); vy=0}
     }
     if(p.y<floor){reset(); return}
     won=Math.hypot(p.x-gx,p.z-gz,p.y-gy)<1
@@ -384,7 +408,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       wallSide=running ? Math.sign(tangent) : 1
       if(sliding)hero.rotation.y=Math.atan2(n.z,-n.x)
     }
-    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !running,false,0,sliding,wallSide,distance)
+    animate(dt,Math.hypot(vx,vz)/speed,grace<=0 && !running,false,0,sliding,wallSide,distance,low,longJump)
   }
   const ray=new T.Raycaster(), target=new T.Vector3(), offset=new T.Vector3()
   const hasWalls=platforms.some(b=>b.kick)
@@ -398,7 +422,7 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       shadow.position.set(p.x,below+.012,p.z)
       shadow.scale.setScalar(1/(1+.25*(p.y-below)))
     }
-    target.copy(p).y+=1
+    target.copy(p).y+=low ? .55 : 1
     offset.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     ray.set(target,offset)
     // Keep the camera behind the opaque return ledge during the approach.
@@ -407,8 +431,8 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
-    const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Space / RMB jump'+
-      (runWalls.length?'　·　Run along walls · Jump to kick':hasWalls?'　·　Jump again against a wall to kick off':'')+'　·　R reset'
+    const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Shift slide　·　Space / RMB jump'+
+      (runWalls.length?'　·　Run along walls · Jump to kick':hasWalls?'　·　Jump to kick':'　·　Jump while sliding to long jump')+'　·　R reset'
     if(hint.textContent!==message)hint.textContent=message
     renderer.render(scene,camera)
   }
