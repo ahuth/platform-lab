@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>07 / Needle Falls</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "07 / Needle Falls",
+  spawn: [0, 0, 0],
+  tip: "W grabs the ladder",
+  ladder: { x: -3, z: -108.6, bottom: -25, top: -10 },
+  platforms: [
+    box(0, -6, 0, 7, 20),
+
+    // Two broad drops.
+    box(0, -27, -3, 6, 12),
+    box(2, -46, -8, 5, 12),
+
+    // Staggered ledges lead back across the canyon.
+    box(-1, -65, -15, 3, 10),
+    box(-3, -79, -15, 2.5, 10),
+
+    // Brake on the needle and leap to the ladder.
+    box(-3, -98, -25, 1.65, 8),
+    box(-3, -115.6, -10, 5, 14, 16),
+  ],
+  goal: [-3, -10, -119.6],
+  nextLevel: "8-second-wind.html"
+})
+</script>

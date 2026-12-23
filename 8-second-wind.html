@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>08 / Second Wind</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "08 / Second Wind",
+  spawn: [0, 0, 0],
+  tip: "Violet crystal = one midair jump",
+  crystals: [[0, 1, -12], [0, 1, -38], [0, 3.8, -69.5], [0, 4.8, -94.5], [0, 6.8, -119.0], [0, 9.6, -123.5]],
+  platforms: [
+    box(0, -6, 0, 7, 20),
+
+    // Collect before takeoff.
+    box(0, -33, 0, 7, 18),
+    box(0, -58.5, 1, 6, 15),
+
+    // Catch the crystal near the apex.
+    box(0, -83.5, 2, 5, 15),
+    box(0, -108.5, 4, 4, 14),
+
+    // Chain two charges over the last chasm.
+    box(0, -137.5, 7, 3.5, 14),
+  ],
+  goal: [0, 7, -141.5],
+  nextLevel: "9-bank-shot.html"
+})
+</script>

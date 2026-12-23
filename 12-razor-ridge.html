@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>12 / Razor Ridge</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "12 / Razor Ridge",
+  spawn: [0, 0, 0],
+  tip: "Jump alongside teal walls, then kick across",
+  ladder: { x: 2, z: -183.3, bottom: -13.25, top: 2.75 },
+  platforms: [
+    box(0, -6, 0, 7, 20),
+
+    // Line up the two approach ledges.
+    box(2, -25.5, 0, 5, 11),
+    box(0, -43.5, -2, 4, 15),
+
+    // Cross the ravine and kick out to the left.
+    runWall(1, -45, -67, -2),
+    box(-2, -77, 0.5, 4, 18),
+    box(0, -99, -5.5, 2.5, 10),
+
+    // A double run feeds a narrow drop and ladder catch.
+    runWall(-1, -98, -120, -5.5),
+    runWall(1, -114, -139, -5.5),
+    box(-2, -149, -2.25, 4, 18),
+    box(2, -172.5, -13.25, 1.5, 8),
+    box(2, -190.3, 2.75, 5, 14, 17),
+  ],
+  goal: [2, 2.75, -194.3],
+  nextLevel: "13-afterburn.html"
+})
+</script>

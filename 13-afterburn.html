@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>13 / Afterburn</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "13 / Afterburn",
+  spawn: [0, 0, 0],
+  tip: "Violet crystal = one midair jump",
+  crystals: [[0, 2.8, -45.0], [0, 2, -58.5], [0, -8, -132.5], [0, -21, -224.5]],
+  platforms: [
+    box(0, -6, 0, 7, 20),
+
+    // Start with separate slides and air jumps.
+    {...box(0, -10, 4.3, 8, 2, 3), gate:true},
+    box(0, -33, 0, 7, 17),
+    box(0, -60, 1, 6, 17),
+
+    // Carry a charge through a flat slide.
+    {...box(0, -62.5, 5.3, 8, 2, 3), gate:true},
+    box(0, -93, 1, 6, 17),
+
+    // Use the charge after leaving the ramp at full speed.
+    ramp(-101.5, -129.5, 1, 10),
+    box(0, -139.5, -9, 7, 20),
+    {...box(0, -143.5, -4.7, 8, 2, 3), gate:true},
+    {...box(0, -135.5, -4.7, 8, 2, 3), gate:true},
+    box(0, -181.5, -9, 5, 18),
+    ramp(-190.5, -222.5, -9, 13),
+    box(0, -232.5, -22, 7, 20),
+    {...box(0, -236.5, -17.7, 8, 2, 3), gate:true},
+    {...box(0, -228.5, -17.7, 8, 2, 3), gate:true},
+    box(0, -275, -22, 3, 15),
+  ],
+  goal: [0, -22, -279.5],
+  nextLevel: "14-thread-the-needle.html"
+})
+</script>

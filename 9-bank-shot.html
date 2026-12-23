@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>09 / Bank Shot</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "09 / Bank Shot",
+  spawn: [0, 0, 0],
+  tip: "Jump alongside teal walls, then kick across",
+  platforms: [
+    box(0, -6, 0, 7, 20),
+
+    // A generous straight run on each side.
+    runWall(1, -10, -32, 0),
+    box(0, -38, 0, 7, 18),
+    runWall(-1, -41, -63, 0),
+    box(0, -69, 0, 7, 18),
+
+    // Trade walls over a longer gap.
+    runWall(1, -72, -94, 0),
+    runWall(-1, -88, -113, 0),
+    box(0, -119, 0, 7, 18),
+
+    // A transfer and an elevated exit.
+    runWall(-1, -122, -144, 0),
+    runWall(1, -138, -163, 0),
+    box(-2, -173, 3.25, 4, 18),
+  ],
+  goal: [-2, 3.25, -179],
+  nextLevel: "10-slipstream.html"
+})
+</script>

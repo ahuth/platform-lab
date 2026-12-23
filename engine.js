@@ -8,7 +8,7 @@ function ramp(from,to,y,drop) {
 }
 function disc(x,z,y,r) { return {x,z,y,r,h:1} }
 
-function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics, nextLevel}) {
+function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics, nextLevel, crystals=[], tip}) {
   const {speed,gravity,jump,impactJump,airSpeed,acceleration,braking,airAcceleration,airDrag} = {
     speed:12, airSpeed:9.5, gravity:30, jump:11, impactJump:16.8,
     acceleration:100, braking:149, airAcceleration:33, airDrag:13, ...physics
@@ -85,6 +85,22 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     if(overhead)solid.userData={overhead,top:y}
     return solid
   })
+  const pads=platforms.filter(b=>b.spring)
+  for(const {x,y,z,w,d} of pads){
+    block(scene,0xffb320,x,y+.015,z,w,.03,d)
+    for(const side of [-1,1]){
+      const stripe=block(scene,dark,x+side*.42,y+.04,z,1.1,.025,.22)
+      stripe.rotation.y=-side*.55
+    }
+  }
+  const gems=crystals.map(([x,y,z])=>{
+    const gem=mesh(scene,new T.OctahedronGeometry(.52),0x913cff,x,y,z)
+    gem.scale.y=1.4
+    gem.material.emissive.setHex(0x481188)
+    mesh(gem,new T.TorusGeometry(.68,.035,6,32),0xf7daff,0,0,0)
+    return gem
+  })
+  let charged=false
   if(ladder){
     const {x,z,bottom,top}=ladder
     for(const side of [-.54,.54])
@@ -113,6 +129,8 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     runDirection=transferTime=impactTime=0
     ignoredKeys.clear()
     low=longJump=false
+    charged=false
+    for(const gem of gems)gem.visible=true
     clearDust()
     complete.close()
     hint.hidden=false
@@ -277,14 +295,22 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
       const n=normal(b)
       return n.x*runDirection.x+n.z*runDirection.z<-.9
     })
+    for(const gem of gems){
+      const g=gem.position
+      if(!charged && gem.visible && Math.hypot(g.x-p.x,g.y-p.y-.9,g.z-p.z)<1.2){
+        gem.visible=false
+        charged=true
+      }
+    }
     const slideHeld=keys.has('ShiftLeft') || keys.has('ShiftRight')
     const moving=Math.hypot(vx,vz)
     const blocked=low && platforms.some(b=>surface(b)>p.y && surface(b)-b.h<p.y+1.8 && overlaps(b))
     low=blocked || (slideHeld && grace>0 && (moving>=6 || (low && (f||s))))
     if(grace>0 && buffer>0 && !blocked){
-      longJump=low && moving>=6
+      const spring=pads.some(b=>Math.abs(p.y-b.y)<.1 && overlaps(b))
+      longJump=!spring && low && moving>=6
       low=false
-      vy=longJump ? 9.5 : jump
+      vy=spring ? 21 : longJump ? 9.5 : jump
       grace=buffer=0
     }else if(contact && !approaching && buffer>0 && grace<=0){
       const n=normal(contact)
@@ -310,6 +336,11 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
         kickTime=along ? .48 : .16
         contact=null
       }
+    }
+    if(charged && buffer>0 && grace<=0 && !contact && !blocked){
+      charged=false
+      buffer=0
+      vy=13.5
     }
     // Jump grace persists briefly after walking off an edge.
     const grounded=vy===0 && grace>0
@@ -431,8 +462,9 @@ function platformLab({title, platforms, spawn, startYaw=0, goal, ladder, physics
     camera.position.copy(target).addScaledVector(offset,hit?Math.max(.12,Math.min(6,hit.distance-.2)):6)
     camera.lookAt(target)
     hero.visible=camera.position.distanceTo(target)>1
+    for(const gem of gems)gem.rotation.y=performance.now()*.002
     const message=(document.pointerLockElement?'Esc release':'Click to look')+'　·　WASD move　·　Shift slide　·　Space / RMB jump'+
-      (runWalls.length?'　·　Run along walls · Jump to kick':hasWalls?'　·　Jump to kick':'　·　Jump while sliding to long jump')+'　·　R reset'
+      (charged?'　·　◆ Air jump ready':tip?'　·　'+tip:runWalls.length?'　·　Run along walls · Jump to kick':hasWalls?'　·　Jump to kick':'　·　Jump while sliding to long jump')+'　·　R reset'
     if(hint.textContent!==message)hint.textContent=message
     renderer.render(scene,camera)
   }

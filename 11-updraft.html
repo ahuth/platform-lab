@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>11 / Updraft</title>
+<link rel="stylesheet" href="style.css">
+<body class="game">
+<script src="vendor/three.min.js"></script>
+<script src="fox.js"></script>
+<script src="engine.js"></script>
+<script>
+platformLab({
+  title: "11 / Updraft",
+  spawn: [0, 0, 0],
+  tip: "Gold launches high \u00b7 Violet grants an air jump",
+  crystals: [[0, 6.8, -40.5], [0, 13, -67], [0, 19, -94], [0, 32, -135.5]],
+  platforms: [
+    box(0, -4, 0, 7, 16),
+
+    // Practice the ingredients separately.
+    {...box(0, -14, 0, 7, 4), spring:true},
+    box(0, -29, 4, 7, 16),
+    box(0, -51.5, 5, 6, 11),
+
+    // Collect at the top of the gold arc.
+    {...box(0, -59, 5, 6, 4), spring:true},
+    box(0, -78, 11, 6, 12),
+    {...box(0, -86, 11, 6, 4), spring:true},
+    box(0, -104.5, 18, 5, 9),
+
+    // Tighter launches finish on a narrow crown.
+    {...box(0, -111, 18, 5, 4), spring:true},
+    box(0, -122.5, 24, 3, 6),
+    {...box(0, -127.5, 24, 3, 4), spring:true},
+    box(0, -150.5, 31, 3, 14),
+  ],
+  goal: [0, 31, -154.5],
+  nextLevel: "12-razor-ridge.html"
+})
+</script>

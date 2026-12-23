@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+  <rect width="320" height="200" fill="#c9def1"/>
+  <path fill="#196276" d="M31 97h107v49h-107z" />
+  <path fill="none" d="M31 103h107m0 37h-107" stroke="#56e4cf" stroke-width="4" />
+  <path fill="none" d="M41 115l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M60 115l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M79 115l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M98 115l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M117 115l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="#196276" d="M169 45h122v49h-122z" />
+  <path fill="none" d="M169 51h122m0 37h-122" stroke="#56e4cf" stroke-width="4" />
+  <path fill="none" d="M179 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M198 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M217 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M236 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M255 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M274 63l8 7-8 7" stroke="white" stroke-width="3" />
+  <path fill="none" d="M88 154Q168 91 236 109" stroke="white" stroke-width="3" stroke-dasharray="5 5"/>
+</svg>
